@@ -46,15 +46,6 @@ function buildRefNo(date: string, narration: string, amount: number, type: HsbcC
   return `HSBC-CC-${createHash("sha1").update(fingerprint).digest("hex").slice(0, 24)}`;
 }
 
-function rowsFromItems(items: TextItem[]): TextItem[][] {
-  const rows = new Map<string, TextItem[]>();
-  for (const item of items) {
-    const key = `${item.page}:${Math.round(item.y / 2) * 2}`;
-    rows.set(key, [...(rows.get(key) ?? []), item]);
-  }
-  return [...rows.values()].map((row) => row.sort((a, b) => a.x - b.x));
-}
-
 function dateForToken(token: string, year: number): string | null {
   const match = token.match(/^(\d{1,2})([A-Z]{3})$/i);
   if (!match) return null;
@@ -70,26 +61,33 @@ function getStatementYear(items: TextItem[]): number {
 
 function extractTransactions(items: TextItem[], year: number): HsbcCcPdfTransaction[] {
   const transactions: HsbcCcPdfTransaction[] = [];
-  for (const row of rowsFromItems(items)) {
-    const dateItem = row.find((item) => item.x < 70 && /^\d{1,2}[A-Z]{3}$/i.test(item.str));
-    if (!dateItem) continue;
+  const dateItems = items.filter((item) => item.x < 70 && /^\d{1,2}[A-Z]{3}$/i.test(item.str));
 
-    const amountItem = [...row].reverse().find((item) => item.x >= 300 && /^\d[\d,]*(?:\.\d{2})?$/.test(item.str));
+  for (const dateItem of dateItems) {
+    // HSBC's date, description, amount, and CR marker often sit on slightly
+    // different PDF baselines, so join columns by proximity rather than exact y.
+    const sameLine = items.filter(
+      (item) => item.page === dateItem.page && Math.abs(item.y - dateItem.y) <= 4
+    );
+    const amountItem = sameLine
+      .filter((item) => item.x >= 300 && /^\d[\d,]*(?:\.\d{2})?$/.test(item.str))
+      .sort((a, b) => Math.abs(a.y - dateItem.y) - Math.abs(b.y - dateItem.y))[0];
     if (!amountItem) continue;
 
     const date = dateForToken(dateItem.str, year);
     const amount = parseAmount(amountItem.str);
     if (!date || amount <= 0 || amount > 1_000_000) continue;
 
-    const narration = row
+    const narration = sameLine
       .filter((item) => item.x >= 70 && item.x < amountItem.x && !/^(CR|DR)$/i.test(item.str))
       .map((item) => item.str)
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
     if (!narration) continue;
+    if (/^(?:NET OUTSTANDING BALANCE|OPENING BALANCE|AVAILABLE CREDIT LIMIT)$/i.test(narration)) continue;
 
-    const isCredit = row.some((item) => item.x > amountItem.x && /^CR$/i.test(item.str));
+    const isCredit = sameLine.some((item) => item.x > amountItem.x && /^CR$/i.test(item.str));
     const type: HsbcCcPdfTransaction["type"] = isCredit ? "DEPOSIT" : "WITHDRAWAL";
     transactions.push({ refNo: buildRefNo(date, narration, amount, type), date, narration, amount, type });
   }
