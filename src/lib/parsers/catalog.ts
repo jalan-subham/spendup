@@ -1,4 +1,4 @@
-export type ParserId = "hdfc_text" | "icici_xls" | "hdfc_swiggy_cc_pdf" | "axis_cc_pdf";
+export type ParserId = "hdfc_text" | "icici_xls" | "hdfc_swiggy_cc_pdf" | "axis_cc_pdf" | "hsbc_cc_pdf";
 
 export interface ParserCatalogItem {
   id: ParserId;
@@ -7,7 +7,8 @@ export interface ParserCatalogItem {
   supportedExtensions: string[];
   supportedMimeTypes: string[];
   acceptsPassword: boolean;
-  bankKeyword: "hdfc" | "icici" | "axis";
+  defaultPassword?: string;
+  bankKeyword: "hdfc" | "icici" | "axis" | "hsbc";
   statementType: "bank_account" | "credit_card";
 }
 
@@ -53,6 +54,17 @@ export const PARSER_CATALOG: ParserCatalogItem[] = [
     supportedMimeTypes: ["application/pdf"],
     acceptsPassword: true,
     bankKeyword: "axis",
+    statementType: "credit_card",
+  },
+  {
+    id: "hsbc_cc_pdf",
+    label: "HSBC Credit Card PDF Parser",
+    description: "Parses HSBC credit-card PDF statements.",
+    supportedExtensions: [".pdf"],
+    supportedMimeTypes: ["application/pdf"],
+    acceptsPassword: true,
+    defaultPassword: "071003067085",
+    bankKeyword: "hsbc",
     statementType: "credit_card",
   },
 ];

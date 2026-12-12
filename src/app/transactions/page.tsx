@@ -167,11 +167,15 @@ function Step1Upload({
     const bankNameLower = selectedBank.name.toLowerCase();
     const isHdfc = bankNameLower.includes("hdfc");
     const isIcici = bankNameLower.includes("icici");
+    const isAxis = bankNameLower.includes("axis");
+    const isHsbc = bankNameLower.includes("hsbc");
 
     return PARSER_CATALOG.filter((parser) => {
       // Bank matching
       if (parser.bankKeyword === "hdfc" && !isHdfc) return false;
       if (parser.bankKeyword === "icici" && !isIcici) return false;
+      if (parser.bankKeyword === "axis" && !isAxis) return false;
+      if (parser.bankKeyword === "hsbc" && !isHsbc) return false;
       // Flow / statement type matching
       if (uploadKind === "cc" && parser.statementType !== "credit_card") return false;
       if (uploadKind === "non_cc" && parser.statementType !== "bank_account") return false;
@@ -227,7 +231,7 @@ function Step1Upload({
     setError("");
     setRequiresPassword(false);
     setCurrentFile(null);
-    setPassword("");
+    setPassword(PARSER_CATALOG.find((parser) => parser.id === parserId)?.defaultPassword ?? "");
   }, [parserId]);
 
   const handleFile = useCallback(async (file: File, pass?: string) => {
@@ -253,11 +257,13 @@ function Step1Upload({
 
     setError("");
     setLoading(true);
+    const effectivePassword = pass ?? PARSER_CATALOG.find((parser) => parser.id === parserId)?.defaultPassword;
+    setPassword(effectivePassword ?? "");
     try {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("parserId", parserId);
-      if (pass) formData.append("password", pass);
+      if (effectivePassword) formData.append("password", effectivePassword);
 
       const res = await fetch("/api/upload-statement", { method: "POST", body: formData });
       const result = await res.json();
@@ -480,6 +486,11 @@ function Step1Upload({
                     {activeParser.label} · {activeParser.supportedExtensions.join(", ")}
                   </p>
                 )}
+                {activeParser?.defaultPassword && (
+                  <p className="mt-1.5 text-left text-[11px] text-muted-foreground">
+                    Default PDF password: <code className="font-mono text-foreground">{activeParser.defaultPassword}</code>
+                  </p>
+                )}
               </div>
 
               {requiresPassword ? (
@@ -488,7 +499,7 @@ function Step1Upload({
                     <p className="mb-3 flex items-center gap-2 text-xs font-semibold">
                       <Lock className="h-4 w-4" /> Password Required
                     </p>
-                    <Input type="password" placeholder="e.g. SUBH0710" value={password} onChange={e => setPassword(e.target.value)} />
+                    <Input type={activeParser?.defaultPassword ? "text" : "password"} placeholder="Enter PDF password" value={password} onChange={e => setPassword(e.target.value)} />
                     <Button className="mt-3 w-full" onClick={() => handleFile(currentFile!, password)}>Unlock &amp; Parse PDF</Button>
                     <Button variant="ghost" className="mt-1 w-full text-xs" onClick={() => { setRequiresPassword(false); setCurrentFile(null); }}>Cancel</Button>
                   </div>
